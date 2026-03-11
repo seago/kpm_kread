@@ -127,7 +127,7 @@ static inline int str_to_positive_int(const char *str)
     return result;
 }
 
-static inline static inline const char *kbasename(const char *path)
+static inline const char *kbasename(const char *path)
 {
     const char *tail = kf_strrchr(path, '/');
     return tail ? tail + 1 : path;
@@ -248,7 +248,8 @@ int pgtable_init(void)
     // logkd("kp pxd_ptrs:%d\n", pxd_ptrs);
     uint64_t ttbr1_el1;
     asm volatile("mrs %0, ttbr1_el1" : "=r"(ttbr1_el1));
-    uint64_t baddr = ttbr1_el1 & 0xFFFFFFFFFFFE;
+    /* baddr holds the TTBR1_EL1 base address (reserved for future use) */
+    uint64_t baddr __attribute__((unused)) = ttbr1_el1 & 0xFFFFFFFFFFFE;
     PAGE_SIZE = 1 << page_shift_;
     PAGE_SIZE_MASK = ~(PAGE_SIZE - 1);
 
@@ -313,7 +314,30 @@ void init_cmd(void)
 
     logkd("kp init_cmd: %lx-%lx\n", key_vertify, ioctl_cmd);
 }
-static long _before(hook_fargs3_t *args, void *udata) {};
+static long _before(hook_fargs3_t *args, void *udata)
+{
+    unsigned int cmd = (unsigned int)args->arg1;
+    if (cmd != ioctl_cmd) {
+        return 0;
+    }
+
+    struct kpm_read req;
+    void __user *argp = (void __user *)args->arg2;
+    if (k_call(__arch_copy_from_user, &req, argp, sizeof(req)) != 0) {
+        return 0;
+    }
+
+    if (req.key != key_vertify) {
+        logkd("[-kread] key mismatch\n");
+        return 0;
+    }
+
+    // rw=0: read from process memory into req.buffer; rw=1: write req.buffer into process memory
+    int ret = my_mod_rw(req.pid, req.addr, (size_t)req.size, req.buffer, 0);
+    args->ret = ret;
+    args->skip_origin = true;
+    return 0;
+}
 
 static long syscall_hook_control0(const char *args, char *__user out_msg, int outlen)
 {
