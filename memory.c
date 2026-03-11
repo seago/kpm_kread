@@ -127,7 +127,7 @@ static inline int str_to_positive_int(const char *str)
     return result;
 }
 
-static inline static inline const char *kbasename(const char *path)
+static inline const char *kbasename(const char *path)
 {
     const char *tail = kf_strrchr(path, '/');
     return tail ? tail + 1 : path;
